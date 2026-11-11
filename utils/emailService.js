@@ -269,22 +269,24 @@ export const getEmailTemplate = (type, data = {}) => {
 };
 
 // ─── Email sending function using nodemailer ──────────────────────────────────
+
+const transporter = nodemailer.createTransport({
+  host: process.env.EMAIL_HOST || "ssl0.ovh.net",
+  port: Number(process.env.EMAIL_PORT) || 465,
+  secure: (process.env.EMAIL_SECURE ?? "true") === "true", // true for 465
+  auth: {
+    user: process.env.EMAIL_USER,
+    pass: process.env.EMAIL_PASS,
+  },
+});
+
 export const sendEmail = async (to, subject, htmlContent) => {
   try {
     console.log(`[Email Service] Sending email to: ${to}`);
     console.log(`[Email Service] Subject: ${subject}`);
 
-    // Create transporter with Gmail
-    const transporter = nodemailer.createTransport({
-      service: "gmail",
-      auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS,
-      },
-    });
-
     await transporter.sendMail({
-      from: process.env.EMAIL_FROM || "noreply@tirjet.com",
+      from: process.env.EMAIL_FROM || `"Tirjet" <${process.env.EMAIL_USER}>`,
       to,
       subject,
       html: htmlContent,
@@ -297,7 +299,6 @@ export const sendEmail = async (to, subject, htmlContent) => {
     return false;
   }
 };
-
 // Helper function to send notification email
 export const sendNotificationEmail = async (recipientEmail, type, data) => {
   const subjectMap = {
