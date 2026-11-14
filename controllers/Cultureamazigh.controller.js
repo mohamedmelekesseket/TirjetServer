@@ -375,7 +375,16 @@ export const updateCulture = async (req, res) => {
     // videoUrls
     let videoUrls = culture.videoUrls ?? [];
     if (req.body.videoUrls !== undefined) {
-      videoUrls = Array.isArray(req.body.videoUrls) ? req.body.videoUrls : [req.body.videoUrls];
+      if (Array.isArray(req.body.videoUrls)) {
+        videoUrls = req.body.videoUrls;
+      } else {
+        try {
+          const parsedVideoUrls = JSON.parse(req.body.videoUrls);
+          videoUrls = Array.isArray(parsedVideoUrls) ? parsedVideoUrls : [req.body.videoUrls];
+        } catch {
+          videoUrls = [req.body.videoUrls];
+        }
+      }
     }
     updateData.videoUrls = videoUrls;
 
