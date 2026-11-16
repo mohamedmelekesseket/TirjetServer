@@ -9,7 +9,7 @@ export const getFavourites = async (req, res) => {
     const favs = await Favourite.find({ user: req.user._id })
       .populate({
         path: "product",
-        select: "title description price images category location material stock isApproved",
+        select: "title description price solde images category location material stock isApproved",
         populate: { path: "category", select: "name slug mainCategory" },
       })
       .sort({ createdAt: -1 });

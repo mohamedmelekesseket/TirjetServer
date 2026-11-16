@@ -6,6 +6,12 @@ import { v4 as uuidv4 } from "uuid";
 import ProductView from "../models/ProductView.js";
 import { createNotification, getAdminUsers } from "./notification.controller.js";
 import { sendNotificationEmail } from "../utils/emailService.js";
+
+const isValidSalePrice = (solde, price) =>
+  solde === undefined ||
+  solde === null ||
+  solde === "" ||
+  (Number.isFinite(Number(solde)) && Number(solde) > 0 && Number(solde) < Number(price));
 // ── helper — upload one file via stream ───────────────────────────────────────
 const uploadImage = async (file) => {
   return new Promise((resolve, reject) => {
@@ -234,6 +240,9 @@ export const createProduct = async (req, res) => {
     if (!title || !price || !category) {
       return res.status(400).json({ message: "title, price and category are required" });
     }
+    if (!isValidSalePrice(req.body.solde, price)) {
+      return res.status(400).json({ message: "Le prix soldé doit être inférieur au prix normal." });
+    }
 
     // At least one image is required
     if (!req.files?.length) {
@@ -289,6 +298,9 @@ export const createProductForVendor = async (req, res) => {
         message: "title, price, category and artisanId are required",
       });
     }
+    if (!isValidSalePrice(req.body.solde, price)) {
+      return res.status(400).json({ message: "Le prix soldé doit être inférieur au prix normal." });
+    }
 
     const vendor = await User.findById(artisanId);
     if (!vendor || vendor.role !== "vendor") {
@@ -328,6 +340,12 @@ export const updateProduct = async (req, res) => {
 
     if (!isOwner && !isAdmin) {
       return res.status(403).json({ message: "Not authorized" });
+    }
+
+    const nextPrice = req.body.price === undefined ? product.price : Number(req.body.price);
+    const nextSolde = req.body.solde === undefined ? product.solde : req.body.solde;
+    if (!isValidSalePrice(nextSolde, nextPrice)) {
+      return res.status(400).json({ message: "Le prix soldé doit être inférieur au prix normal." });
     }
 
     // ── Image handling ──────────────────────────────────────────────────────

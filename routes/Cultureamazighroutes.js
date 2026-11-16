@@ -2,7 +2,7 @@ import express from "express";
 import multer from "multer";
 import { protect, adminOnly, vendorOrAdmin } from "../middlewares/auth.middleware.js";
 import {
-  getAllCultures, getCulturesByType, getCultureById, getMyCultures,
+  getAllCultures, getCulturesByType, getCultureCounts, getCultureById, getMyCultures,
   createCulture, createCultureByAdmin, createCultureForVendor,
   updateCulture, approveCulture, suspendCulture, featureCulture, deleteCulture,
 } from "../controllers/Cultureamazigh.controller.js";
@@ -30,6 +30,7 @@ const longTimeout = (req, res, next) => {
 // ── Public ────────────────────────────────────────────────────────────────────
 router.get("/",           getAllCultures);
 router.get("/type/:type", getCulturesByType);
+router.get("/counts",     getCultureCounts);
 
 // ── Vendor (before /:id) ──────────────────────────────────────────────────────
 router.get("/mine", protect, getMyCultures);

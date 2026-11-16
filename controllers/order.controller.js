@@ -1,5 +1,6 @@
 import Order from "../models/Order.js";
 import Product from "../models/Product.js";
+import { getProductPrice } from "../utils/productPricing.js";
 import Cart from "../models/Cart.js";
 import ArtisanProfile from "../models/ArtisanProfile.js";
 import User from "../models/User.js";
@@ -110,8 +111,9 @@ export const checkoutFromCart = async (req, res) => {
       const p = item.product;
       if (!p.isApproved) throw new Error(`Product "${p.title}" is not approved yet`);
       if (p.stock < item.quantity) throw new Error(`Not enough stock for "${p.title}" (available: ${p.stock})`);
-      total += p.price * item.quantity;
-      resolvedItems.push({ product: p._id, quantity: item.quantity, price: p.price });
+      const price = getProductPrice(p);
+      total += price * item.quantity;
+      resolvedItems.push({ product: p._id, quantity: item.quantity, price });
     }
 
     const order = await Order.create({
@@ -175,7 +177,7 @@ export const checkoutFromCart = async (req, res) => {
       ).map(item => ({
         name: item.product.title,
         quantity: item.quantity,
-        price: item.product.price
+        price: getProductPrice(item.product)
       }));
 
       if (artisan) {
@@ -325,8 +327,9 @@ export const createOrder = async (req, res) => {
         if (!p) throw new Error(`Product ${product} not found`);
         if (!p.isApproved) throw new Error(`Product "${p.title}" is not available`);
         if (p.stock < quantity) throw new Error(`Not enough stock for "${p.title}" (available: ${p.stock})`);
-        total += p.price * quantity;
-        return { product: p._id, quantity, price: p.price };
+        const price = getProductPrice(p);
+        total += price * quantity;
+        return { product: p._id, quantity, price };
       })
     );
 

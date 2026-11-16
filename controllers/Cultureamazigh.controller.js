@@ -150,6 +150,25 @@ export const getCulturesByType = async (req, res) => {
 };
 
 // ─────────────────────────────────────────
+// @desc    Get Culture Amazigh publication counts grouped by type
+// @route   GET /api/culture-amazigh/counts
+// @access  Public
+// ─────────────────────────────────────────
+export const getCultureCounts = async (req, res) => {
+  try {
+    const counts = await CultureAmazigh.aggregate([
+      { $match: { type: { $type: "string" } } },
+      { $group: { _id: "$type", count: { $sum: 1 } } },
+      { $project: { _id: 0, type: "$_id", count: 1 } },
+    ]);
+
+    res.json({ counts });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// ─────────────────────────────────────────
 // @desc    Get a single publication by ID
 // @route   GET /api/culture-amazigh/:id
 // @access  Public

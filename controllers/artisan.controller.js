@@ -97,7 +97,7 @@ export const getArtisanByUserId = async (req, res) => {
       isApproved: true,
       stock: { $gt: 0 },
     })
-      .select("title description price images category stock")
+      .select("title description price solde images category stock")
       .lean();
 
     return res.json({ ...artisan, products });
