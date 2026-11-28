@@ -61,9 +61,17 @@ export const getArtisanByUserId = async (req, res) => {
   try {
     const { userId } = req.params;
 
-    let artisan = await ArtisanProfile.findOne({ user: userId })
+    // Try to find by slug first, then by userId
+    let artisan = await ArtisanProfile.findOne({ slug: userId })
       .populate("user", "-password")
       .lean();
+
+    // If not found by slug, try by userId
+    if (!artisan) {
+      artisan = await ArtisanProfile.findOne({ user: userId })
+        .populate("user", "-password")
+        .lean();
+    }
 
     if (!artisan) {
       const user = await User.findById(userId).select("-password").lean();
@@ -92,12 +100,15 @@ export const getArtisanByUserId = async (req, res) => {
       };
     }
 
+    // Use the actual user ID from the artisan's user field, not the param
+    const actualUserId = artisan.user?._id || userId;
+
     const products = await Product.find({
-      artisan: userId,
+      artisan: actualUserId,
       isApproved: true,
       stock: { $gt: 0 },
     })
-      .select("title description price solde images category stock")
+      .select("title description price solde images category stock slug")
       .lean();
 
     return res.json({ ...artisan, products });
@@ -175,7 +186,8 @@ export const upsertMyProfile = async (req, res) => {
 };
 export const approveArtisan = async (req, res) => {
   try {
-    const artisan = await ArtisanProfile.findById(req.params.id);
+    const identifier = req.params.idOrSlug;
+    const artisan = await ArtisanProfile.findOne({ slug: identifier }) || await ArtisanProfile.findById(identifier);
     if (!artisan) return res.status(404).json({ message: "Artisan not found" });
 
     artisan.isApproved = true;
@@ -190,7 +202,8 @@ export const approveArtisan = async (req, res) => {
 
 export const rejectArtisan = async (req, res) => {
   try {
-    const artisan = await ArtisanProfile.findById(req.params.id);
+    const identifier = req.params.idOrSlug;
+    const artisan = await ArtisanProfile.findOne({ slug: identifier }) || await ArtisanProfile.findById(identifier);
     if (!artisan) return res.status(404).json({ message: "Artisan not found" });
 
     artisan.isApproved = false;
@@ -205,8 +218,11 @@ export const rejectArtisan = async (req, res) => {
 
 export const deleteArtisan = async (req, res) => {
   try {
-    const artisan = await ArtisanProfile.findByIdAndDelete(req.params.id);
+    const identifier = req.params.idOrSlug;
+    const artisan = await ArtisanProfile.findOne({ slug: identifier }) || await ArtisanProfile.findById(identifier);
     if (!artisan) return res.status(404).json({ message: "Artisan not found" });
+
+    await artisan.deleteOne();
     res.json({ message: "Artisan profile deleted" });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -291,22 +307,24 @@ export const adminUpdateArtisan = async (req, res) => {
       update.images = await Promise.all(req.files.map((f) => uploadImage(f.path)));
     }
 
-    const artisan = await ArtisanProfile.findByIdAndUpdate(
-      req.params.id,
+    const identifier = req.params.idOrSlug;
+    const artisan = await ArtisanProfile.findOne({ slug: identifier }) || await ArtisanProfile.findById(identifier);
+    if (!artisan) return res.status(404).json({ message: "Artisan not found" });
+
+    const updated = await ArtisanProfile.findByIdAndUpdate(
+      artisan._id,
       { $set: update },
       { new: true, runValidators: false }
     ).populate("user", "name email image status createdAt");
 
-    if (!artisan) return res.status(404).json({ message: "Artisan not found" });
-
-    res.json(artisan);
+    res.json(updated);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
 
 /**
- * PATCH /api/artisans/:id/rank
+ * PATCH /api/artisans/:idOrSlug/rank
  * Body: { rank: 1 }        → set rank
  *       { rank: null }     → remove rank (unranked)
  *
@@ -323,23 +341,25 @@ export const setArtisanRank = async (req, res) => {
       });
     }
 
+    const identifier = req.params.idOrSlug;
+    const artisan = await ArtisanProfile.findOne({ slug: identifier }) || await ArtisanProfile.findById(identifier);
+    if (!artisan) return res.status(404).json({ message: "Artisan not found" });
+
     // If assigning a rank, clear it from any other artisan first (unique ranks)
     if (rank !== null) {
       await ArtisanProfile.updateMany(
-        { rank, _id: { $ne: req.params.id } },
+        { rank, _id: { $ne: artisan._id } },
         { $set: { rank: null } }
       );
     }
 
-    const artisan = await ArtisanProfile.findByIdAndUpdate(
-      req.params.id,
+    const updated = await ArtisanProfile.findByIdAndUpdate(
+      artisan._id,
       { $set: { rank: rank ?? null } },
       { new: true, runValidators: false }
     ).populate("user", "name email image");
 
-    if (!artisan) return res.status(404).json({ message: "Artisan not found" });
-
-    res.json({ message: `Rank ${rank ?? "removed"} applied.`, artisan });
+    res.json({ message: `Rank ${rank ?? "removed"} applied.`, artisan: updated });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

@@ -2,6 +2,7 @@ import Product from "../models/Product.js";
 import cloudinary from "../config/cloudinary.js";
 import streamifier from "streamifier";
 import User from "../models/User.js";
+import ArtisanProfile from "../models/ArtisanProfile.js";
 import { v4 as uuidv4 } from "uuid";
 import ProductView from "../models/ProductView.js";
 import { createNotification, getAdminUsers } from "./notification.controller.js";
@@ -102,62 +103,107 @@ export const getAllProducts = async (req, res) => {
       .skip((page - 1) * limit)
       .limit(Number(limit));
 
-    res.json({ products, total, page: Number(page), pages: Math.ceil(total / limit) });
+    // Add artisan slug to each product
+    const productsWithSlug = await Promise.all(
+      products.map(async (product) => {
+        if (product.artisan) {
+          const artisanProfile = await ArtisanProfile.findOne({ user: product.artisan._id }).select("slug");
+          const productObj = product.toObject();
+          if (artisanProfile) {
+            productObj.artisan.slug = artisanProfile.slug;
+          }
+          return productObj;
+        }
+        return product;
+      })
+    );
+
+    res.json({ products: productsWithSlug, total, page: Number(page), pages: Math.ceil(total / limit) });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
 
 // ─────────────────────────────────────────
-// @desc    Get a single product by ID
-// @route   GET /api/products/:id
+// @desc    Get a single product by ID or slug
+// @route   GET /api/products/:idOrSlug
 // @access  Public
 // ─────────────────────────────────────────
 
 export const getProductById = async (req, res) => {
   try {
-    const product = await Product.findById(req.params.id)
+    const identifier = req.params.idOrSlug;
+    // Try to find by slug first, then by ID
+    const product = await Product.findOne({ slug: identifier })
       .populate("artisan", "name email image")
       .populate("category", "name slug mainCategory");
 
-    if (!product) return res.status(404).json({ message: "Product not found" });
+    // If not found by slug, try by ID
+    if (!product) {
+      const productById = await Product.findById(identifier)
+        .populate("artisan", "name email image")
+        .populate("category", "name slug mainCategory");
 
-    // ── Skip tracking if client says it already counted this view ──
-    const alreadyTracked = req.query.viewed === "1";
+      if (!productById) return res.status(404).json({ message: "Product not found" });
 
-    if (!alreadyTracked) {
-      // Identify the visitor: prefer userId, fall back to cookie UUID
-      let identifier = req.user?._id?.toString() ?? req.cookies?.visitor_id;
-
-      // If anonymous and no cookie yet, generate + set one (1 year)
-      if (!identifier) {
-        identifier = uuidv4();
-        res.cookie("visitor_id", identifier, {
-          maxAge:   365 * 24 * 60 * 60 * 1000,
-          httpOnly: true,
-          sameSite: "lax",
-        });
-      }
-
-      // Atomic upsert — if the pair already exists, nothing happens
-      const result = await ProductView.updateOne(
-        { product: req.params.id, identifier },
-        { $setOnInsert: { product: req.params.id, identifier } },
-        { upsert: true }
-      );
-
-      // Only increment views when a NEW record was actually inserted
-      if (result.upsertedCount === 1) {
-        await Product.findByIdAndUpdate(req.params.id, { $inc: { views: 1 } });
-        product.views = (product.views ?? 0) + 1; // reflect in response
-      }
+      // Continue with productById for the rest of the logic
+      await processProductView(req, res, productById, identifier);
+      return;
     }
 
-    res.json(product);
+    await processProductView(req, res, product, identifier);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
+
+// Helper function to process product view tracking
+async function processProductView(req, res, product, identifier) {
+  if (!product) return res.status(404).json({ message: "Product not found" });
+
+  // ── Add artisan slug to product ──
+  if (product.artisan) {
+    const artisanProfile = await ArtisanProfile.findOne({ user: product.artisan._id }).select("slug");
+    const productObj = product.toObject();
+    if (artisanProfile) {
+      productObj.artisan.slug = artisanProfile.slug;
+    }
+    product = productObj;
+  }
+
+  // ── Skip tracking if client says it already counted this view ──
+  const alreadyTracked = req.query.viewed === "1";
+
+  if (!alreadyTracked) {
+    // Identify the visitor: prefer userId, fall back to cookie UUID
+    let visitorIdentifier = req.user?._id?.toString() ?? req.cookies?.visitor_id;
+
+    // If anonymous and no cookie yet, generate + set one (1 year)
+    if (!visitorIdentifier) {
+      visitorIdentifier = uuidv4();
+      res.cookie("visitor_id", visitorIdentifier, {
+        maxAge:   365 * 24 * 60 * 60 * 1000,
+        httpOnly: true,
+        sameSite: "lax",
+      });
+    }
+
+    // Atomic upsert — if the pair already exists, nothing happens
+    const result = await ProductView.updateOne(
+      { product: product._id, identifier: visitorIdentifier },
+      { $setOnInsert: { product: product._id, identifier: visitorIdentifier } },
+      { upsert: true }
+    );
+
+    // Only increment views when a NEW record was actually inserted
+    if (result.upsertedCount === 1) {
+      await Product.findByIdAndUpdate(product._id, { $inc: { views: 1 } });
+      product.views = (product.views ?? 0) + 1; // reflect in response
+    }
+  }
+
+  res.json(product);
+}
 
 // ─────────────────────────────────────────
 // @desc    Get products belonging to the logged-in artisan
@@ -174,12 +220,28 @@ export const getMyProducts = async (req, res) => {
 
     const total    = await Product.countDocuments(filter);
     const products = await Product.find(filter)
+      .populate("artisan", "name email image")
       .populate("category", "name slug mainCategory")
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(Number(limit));
 
-    res.json({ products, total, page: Number(page), pages: Math.ceil(total / limit) });
+    // Add artisan slug to each product
+    const productsWithSlug = await Promise.all(
+      products.map(async (product) => {
+        if (product.artisan) {
+          const artisanProfile = await ArtisanProfile.findOne({ user: product.artisan._id }).select("slug");
+          const productObj = product.toObject();
+          if (artisanProfile) {
+            productObj.artisan.slug = artisanProfile.slug;
+          }
+          return productObj;
+        }
+        return product;
+      })
+    );
+
+    res.json({ products: productsWithSlug, total, page: Number(page), pages: Math.ceil(total / limit) });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -327,12 +389,13 @@ export const createProductForVendor = async (req, res) => {
 
 // ─────────────────────────────────────────
 // @desc    Update a product
-// @route   PUT /api/products/:id
+// @route   PUT /api/products/:idOrSlug
 // @access  Private (vendor owner | admin)
 // ─────────────────────────────────────────
 export const updateProduct = async (req, res) => {
   try {
-    const product = await Product.findById(req.params.id);
+    const identifier = req.params.idOrSlug;
+    const product = await Product.findOne({ slug: identifier }) || await Product.findById(identifier);
     if (!product) return res.status(404).json({ message: "Product not found" });
 
     const isOwner = product.artisan.toString() === req.user._id.toString();
@@ -421,14 +484,24 @@ export const updateProduct = async (req, res) => {
     if (Object.keys(mergedUnset).length) mongoUpdate.$unset = mergedUnset;
 
     const updated = await Product.findByIdAndUpdate(
-      req.params.id,
+      product._id,
       mongoUpdate,
       { returnDocument: "after", runValidators: true }
     )
       .populate("artisan", "name email image")
       .populate("category", "name slug mainCategory");
 
-    res.json(updated);
+    // Add artisan slug to updated product
+    if (updated.artisan) {
+      const artisanProfile = await ArtisanProfile.findOne({ user: updated.artisan._id }).select("slug");
+      const updatedObj = updated.toObject();
+      if (artisanProfile) {
+        updatedObj.artisan.slug = artisanProfile.slug;
+      }
+      res.json(updatedObj);
+    } else {
+      res.json(updated);
+    }
   } catch (error) {
     console.error("UPDATE PRODUCT ERROR:", error);
     res.status(500).json({ message: error.message });
@@ -437,12 +510,13 @@ export const updateProduct = async (req, res) => {
 
 // ─────────────────────────────────────────
 // @desc    Suspend / unsuspend a product (admin)
-// @route   PATCH /api/products/:id/suspend
+// @route   PATCH /api/products/:idOrSlug/suspend
 // @access  Admin
 // ─────────────────────────────────────────
 export const suspendProduct = async (req, res) => {
   try {
-    const product = await Product.findById(req.params.id);
+    const identifier = req.params.idOrSlug;
+    const product = await Product.findOne({ slug: identifier }) || await Product.findById(identifier);
     if (!product) return res.status(404).json({ message: "Product not found" });
 
     const suspend =
@@ -451,9 +525,9 @@ export const suspendProduct = async (req, res) => {
         : !product.isSuspended;
 
     const updated = await Product.findByIdAndUpdate(
-      req.params.id,
+      product._id,
       { isSuspended: suspend, isApproved: !suspend },
-      
+
       { new: true }
     );
 
@@ -468,19 +542,22 @@ export const suspendProduct = async (req, res) => {
 
 // ─────────────────────────────────────────
 // @desc    Approve a product (admin moderation)
-// @route   PATCH /api/products/:id/approve
+// @route   PATCH /api/products/:idOrSlug/approve
 // @access  Admin
 // ─────────────────────────────────────────
 export const approveProduct = async (req, res) => {
   try {
-    const product = await Product.findByIdAndUpdate(
-      req.params.id,
+    const identifier = req.params.idOrSlug;
+    const product = await Product.findOne({ slug: identifier }) || await Product.findById(identifier);
+    if (!product) return res.status(404).json({ message: "Product not found" });
+
+    const updated = await Product.findByIdAndUpdate(
+      product._id,
       { isApproved: true },
-      
+
       { new: true }
     );
-    if (!product) return res.status(404).json({ message: "Product not found" });
-    res.json({ message: "Product approved", product });
+    res.json({ message: "Product approved", product: updated });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -488,12 +565,13 @@ export const approveProduct = async (req, res) => {
 
 // ─────────────────────────────────────────
 // @desc    Delete a product
-// @route   DELETE /api/products/:id
+// @route   DELETE /api/products/:idOrSlug
 // @access  Private (vendor owner | admin)
 // ─────────────────────────────────────────
 export const deleteProduct = async (req, res) => {
   try {
-    const product = await Product.findById(req.params.id);
+    const identifier = req.params.idOrSlug;
+    const product = await Product.findOne({ slug: identifier }) || await Product.findById(identifier);
     if (!product) return res.status(404).json({ message: "Product not found" });
 
     const isOwner = product.artisan.toString() === req.user._id.toString();

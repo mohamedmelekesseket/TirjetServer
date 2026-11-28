@@ -31,22 +31,22 @@ router.post(
   createProductForVendor
 );
 
-// GET  /api/products/:id          — single product (must come after static routes)
-router.get("/:id", getProductById);
+// GET  /api/products/:idOrSlug   — single product by ID or slug (must come after static routes)
+router.get("/:idOrSlug", getProductById);
 
 // POST /api/products              — create product (Vendor)
 router.post("/", protect, requireVendor, upload.array("images", 8), createProduct);
 
-// PUT  /api/products/:id          — update product (Vendor | Admin)
-router.put("/:id", protect, upload.array("images", 8), updateProduct);
+// PUT  /api/products/:idOrSlug   — update product (Vendor | Admin)
+router.put("/:idOrSlug", protect, upload.array("images", 8), updateProduct);
 
-// PATCH /api/products/:id/approve — approve product (Admin)
-router.patch("/:id/approve", protect, requireAdmin, approveProduct);
+// PATCH /api/products/:idOrSlug/approve — approve product (Admin)
+router.patch("/:idOrSlug/approve", protect, requireAdmin, approveProduct);
 
-// PATCH /api/products/:id/suspend  — suspend/unsuspend (Admin)
-router.patch("/:id/suspend", protect, requireAdmin, suspendProduct);
+// PATCH /api/products/:idOrSlug/suspend  — suspend/unsuspend (Admin)
+router.patch("/:idOrSlug/suspend", protect, requireAdmin, suspendProduct);
 
-// DELETE /api/products/:id        — delete product (Vendor | Admin)
-router.delete("/:id", protect, deleteProduct);
+// DELETE /api/products/:idOrSlug        — delete product (Vendor | Admin)
+router.delete("/:idOrSlug", protect, deleteProduct);
 
 export default router;

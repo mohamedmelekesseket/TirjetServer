@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 const productSchema = new mongoose.Schema(
   {
     title:       { type: String, required: true, trim: true },
+    slug:        { type: String, unique: true, sparse: true },
     description: { type: String, trim: true },
     price:       { type: Number, required: true },
     solde:       Number,
@@ -47,5 +48,19 @@ const productSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// ─── Auto-slug ────────────────────────────────────────────────────────────────
+function toSlug(str) {
+  return str
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9-]/g, "");
+}
+
+productSchema.pre("save", async function () {
+  if (this.isModified("title")) this.slug = toSlug(this.title);
+});
 
 export default mongoose.model("Product", productSchema);

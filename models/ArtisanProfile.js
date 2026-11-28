@@ -13,6 +13,7 @@ const revenueEntrySchema = new mongoose.Schema(
 const artisanSchema = new mongoose.Schema(
   {
     user:         { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    slug:         { type: String, unique: true, sparse: true },
     profilePhoto: { type: String, default: "" },
     phone:        String,
     region:       String,
@@ -36,5 +37,34 @@ const artisanSchema = new mongoose.Schema(
   },
   { timestamps: true, strict: false }
 );
+
+// ─── Auto-slug ────────────────────────────────────────────────────────────────
+function toSlug(str) {
+  return str
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9-]/g, "");
+}
+
+artisanSchema.pre("save", async function (next) {
+  // Generate slug from associated user's name if not already set
+  if (!this.slug && this.user) {
+    try {
+      const User = mongoose.model("User");
+      const user = await User.findById(this.user).select("name");
+      if (user && user.name) {
+        this.slug = toSlug(user.name);
+      }
+    } catch (err) {
+      // If user lookup fails, use specialite as fallback
+      if (this.specialite) {
+        this.slug = toSlug(this.specialite);
+      }
+    }
+  }
+  next();
+});
 
 export default mongoose.model("ArtisanProfile", artisanSchema);

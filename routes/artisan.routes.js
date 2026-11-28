@@ -10,6 +10,7 @@ import {
   applyAsArtisan,
   getAllApprovedArtisans,
   adminUpdateArtisan,
+  setArtisanRank,
 } from "../controllers/artisan.controller.js";
 import { protect } from "../middlewares/auth.middleware.js";
 import { requireAdmin, requireVendor } from "../middlewares/role.middleware.js";
@@ -35,12 +36,13 @@ router.put("/me", protect, requireVendor, upload.fields([
 router.post("/apply", protect, upload.array("images", 8), applyAsArtisan);
 
 // Admin — approve / reject / update / delete
-router.patch("/:id/approve", protect, requireAdmin, approveArtisan);
-router.patch("/:id/reject",  protect, requireAdmin, rejectArtisan);
-router.patch("/:id",         protect, requireAdmin, upload.array("images", 8), adminUpdateArtisan);
-router.delete("/:id",        protect, requireAdmin, deleteArtisan);
+router.patch("/:idOrSlug/approve", protect, requireAdmin, approveArtisan);
+router.patch("/:idOrSlug/reject",  protect, requireAdmin, rejectArtisan);
+router.patch("/:idOrSlug/rank",    protect, requireAdmin, setArtisanRank);
+router.patch("/:idOrSlug",         protect, requireAdmin, upload.array("images", 8), adminUpdateArtisan);
+router.delete("/:idOrSlug",        protect, requireAdmin, deleteArtisan);
 
-// Public profile — MUST be last
+// Public profile — MUST be last (supports both userId and slug)
 router.get("/:userId", getArtisanByUserId);
 
 export default router;
