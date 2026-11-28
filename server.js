@@ -33,7 +33,11 @@ const allowedOrigins = (() => {
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  const defaults = ["https://tirjet.com", "https://www.tirjet.com"];
+  const defaults = [
+    "https://tirjet.com",
+    "https://www.tirjet.com",
+    "https://tirjet-bsu4yr8dx-mohamedmelekessekets-projects.vercel.app",
+  ];
   const devOrigins = isProd
     ? []
     : ["http://localhost:3000", "http://localhost:3001"];
