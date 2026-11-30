@@ -48,7 +48,7 @@ function toSlug(str) {
     .replace(/[^a-z0-9-]/g, "");
 }
 
-artisanSchema.pre("save", async function (next) {
+artisanSchema.pre("save", async function () {
   // Generate slug from associated user's name if not already set
   if (!this.slug && this.user) {
     try {
@@ -67,7 +67,6 @@ artisanSchema.pre("save", async function (next) {
       }
     }
   }
-  next();
 });
 
 export default mongoose.model("ArtisanProfile", artisanSchema);
