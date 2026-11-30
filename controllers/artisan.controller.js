@@ -56,9 +56,11 @@ export const getAllArtisans = async (req, res) => {
       const searchLower = search.toLowerCase();
       const filtered = artisans.filter(a => {
         const userName = a.user?.name?.toLowerCase() || "";
+        const userEmail = a.user?.email?.toLowerCase() || "";
         const region = a.region?.toLowerCase() || "";
         const specialite = a.specialite?.toLowerCase() || "";
         return userName.includes(searchLower) ||
+               userEmail.includes(searchLower) ||
                region.includes(searchLower) ||
                specialite.includes(searchLower);
       });
