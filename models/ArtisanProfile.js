@@ -56,6 +56,9 @@ artisanSchema.pre("save", async function (next) {
       const user = await User.findById(this.user).select("name");
       if (user && user.name) {
         this.slug = toSlug(user.name);
+      } else if (this.specialite) {
+        // Fallback to specialite if user not found
+        this.slug = toSlug(this.specialite);
       }
     } catch (err) {
       // If user lookup fails, use specialite as fallback

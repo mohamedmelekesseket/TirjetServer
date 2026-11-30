@@ -42,16 +42,30 @@ const uploadImage = async (fileOrPath) => {
 
 export const getAllArtisans = async (req, res) => {
   try {
-    const { approved } = req.query;
+    const { approved, search } = req.query;
     const filter = {};
     if (approved === "true")  filter.isApproved = true;
     if (approved === "false") filter.isApproved = false;
 
     const artisans = await ArtisanProfile.find(filter)
       .populate("user", "name email image status createdAt")
-      .sort({ rank: 1, createdAt: -1 }); // ranked first (1,2,3...), unranked last
+      .sort({ rank: 1, createdAt: -1 });
 
-    res.json({ artisans, total: artisans.length });
+    // If search is provided, filter the results
+    if (search) {
+      const searchLower = search.toLowerCase();
+      const filtered = artisans.filter(a => {
+        const userName = a.user?.name?.toLowerCase() || "";
+        const region = a.region?.toLowerCase() || "";
+        const specialite = a.specialite?.toLowerCase() || "";
+        return userName.includes(searchLower) ||
+               region.includes(searchLower) ||
+               specialite.includes(searchLower);
+      });
+      res.json({ artisans: filtered, total: filtered.length });
+    } else {
+      res.json({ artisans, total: artisans.length });
+    }
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
