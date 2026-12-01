@@ -1,31 +1,5 @@
 import Analytics from '../models/Analytics.js';
 
-// Simple in-memory rate limiter (for production, use Redis-based solution)
-const rateLimiter = new Map();
-const RATE_LIMIT_WINDOW = 60 * 1000; // 1 minute
-const RATE_LIMIT_MAX = 100; // max 100 requests per minute per IP
-
-function checkRateLimit(ip) {
-  const now = Date.now();
-  const windowStart = now - RATE_LIMIT_WINDOW;
-  
-  if (!rateLimiter.has(ip)) {
-    rateLimiter.set(ip, []);
-  }
-  
-  const requests = rateLimiter.get(ip);
-  // Remove old requests outside the window
-  const validRequests = requests.filter((timestamp) => timestamp > windowStart);
-  
-  if (validRequests.length >= RATE_LIMIT_MAX) {
-    return false;
-  }
-  
-  validRequests.push(now);
-  rateLimiter.set(ip, validRequests);
-  return true;
-}
-
 // Simple bot detection based on user agent
 function isBot(userAgent) {
   if (!userAgent) return true;
@@ -68,11 +42,6 @@ export const trackPageView = async (req, res) => {
     // Basic validation
     if (!visitorId || !sessionId || !path) {
       return res.status(400).json({ message: 'visitorId, sessionId, and path are required' });
-    }
-
-    // Rate limiting
-    if (!checkRateLimit(ip)) {
-      return res.status(429).json({ message: 'Too many requests' });
     }
 
     // Bot filtering

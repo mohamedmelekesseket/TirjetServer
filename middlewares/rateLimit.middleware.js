@@ -14,11 +14,13 @@ export const authLimiter = rateLimit({
 // Rate limiter for general API endpoints
 export const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // 100 requests per window per IP
+  max: 500, // 500 requests per window per IP (raised from 100)
   message: { success: false, message: 'Too many requests, please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
-  skip: (req) => req.method === 'OPTIONS', // Skip OPTIONS preflight requests
+  skip: (req) => req.method === 'OPTIONS' || // Skip OPTIONS preflight requests
+    req.path.startsWith('/notifications') || // Skip notifications (has own limiter)
+    req.path.startsWith('/analytics'), // Skip analytics (has own limiter)
 });
 
 // Rate limiter for sensitive operations (password reset, email sending)

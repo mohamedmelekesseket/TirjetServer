@@ -23,6 +23,7 @@ import analyticsRoutes from "./routes/analytics.routes.js";
 import artisanAnalyticsRoutes from "./routes/artisanAnalytics.routes.js";
 import cspRoutes from "./routes/csp.routes.js";
 import { apiLimiter } from "./middlewares/rateLimit.middleware.js";
+import rateLimit from 'express-rate-limit';
 
 const app = express();
 
@@ -87,7 +88,19 @@ if (process.env.DEBUG_IP === "true") {
   });
 }
 
-// Apply global rate limiting to all API routes
+// Rate limiter for polling endpoints (notifications, analytics)
+const pollingLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 300, // 300 requests per window per IP
+  message: { success: false, message: 'Too many requests, please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Apply polling rate limiting to noisy endpoints
+app.use(["/api/notifications", "/api/analytics"], pollingLimiter);
+
+// Apply general rate limiting to all API routes (skips notifications/analytics)
 app.use("/api", apiLimiter);
 
 app.get("/", (req, res) => {
