@@ -5,6 +5,7 @@ import cloudinary from "../config/cloudinary.js";
 import fs from "fs";
 import { createNotification, getAdminUsers } from "./notification.controller.js";
 import { sendNotificationEmail } from "../utils/emailService.js";
+import { filterByWhitelist, ARTISAN_PROFILE_WHITELIST } from "../utils/whitelist.js";
 
 // artisan.controller.js
 
@@ -149,15 +150,16 @@ export const getMyProfile = async (req, res) => {
 
 export const upsertMyProfile = async (req, res) => {
   try {
-    const { phone, region, city, specialite, description,
-            instagram, facebook, tiktok, website, experience,
-            languages, tags } = req.body;
+    const filteredBody = filterByWhitelist(req.body, ARTISAN_PROFILE_WHITELIST);
 
     const update = {
-      phone, region, city, specialite, description,
-      instagram, facebook, tiktok, website, experience,
-      languages: Array.isArray(languages) ? languages : languages?.split(",").map(s => s.trim()),
-      tags:      Array.isArray(tags)      ? tags      : tags?.split(",").map(s => s.trim()),
+      ...filteredBody,
+      languages: Array.isArray(filteredBody.languages) 
+        ? filteredBody.languages 
+        : filteredBody.languages?.split(",").map(s => s.trim()),
+      tags:      Array.isArray(filteredBody.tags)      
+        ? filteredBody.tags      
+        : filteredBody.tags?.split(",").map(s => s.trim()),
     };
 
     const profileFile = req.files?.profilePhoto?.[0];
@@ -314,10 +316,8 @@ export const getAllApprovedArtisans = async (req, res) => {
 
 export const adminUpdateArtisan = async (req, res) => {
   try {
-    const FORBIDDEN = ["user", "_id", "__v"];
-    const update = Object.fromEntries(
-      Object.entries(req.body).filter(([k]) => !FORBIDDEN.includes(k))
-    );
+    const filteredBody = filterByWhitelist(req.body, ARTISAN_PROFILE_WHITELIST);
+    const update = { ...filteredBody };
 
     if (req.files && req.files.length > 0) {
       update.images = await Promise.all(req.files.map((f) => uploadImage(f.path)));

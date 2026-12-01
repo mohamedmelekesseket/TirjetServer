@@ -110,8 +110,6 @@ export const createNotification = async ({
   relatedModel,
 }) => {
   try {
-    console.log("[createNotification] Creating notification for recipient:", recipient);
-    console.log("[createNotification] Type:", type, "Title:", title);
     const notification = await Notification.create({
       recipient,
       type,
@@ -120,10 +118,8 @@ export const createNotification = async ({
       relatedId,
       relatedModel,
     });
-    console.log("[createNotification] Notification created successfully, ID:", notification._id);
     return notification;
   } catch (error) {
-    console.error("[createNotification] Error:", error);
     // Don't throw - notifications shouldn't break the main flow
   }
 };

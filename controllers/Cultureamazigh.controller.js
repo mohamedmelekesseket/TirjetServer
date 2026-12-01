@@ -2,6 +2,7 @@ import CultureAmazigh from "../models/CultureAmazigh.js";
 import User from "../models/User.js";
 import cloudinary from "../config/cloudinary.js";
 import streamifier from "streamifier";
+import { createSafeOrRegexFilter } from "../utils/sanitize.js";
 
 // ── Upload helper ─────────────────────────────────────────────────────────────
 const uploadImage = async (file) => {
@@ -90,10 +91,7 @@ export const getAllCultures = async (req, res) => {
 
     if (type) filter.type = type;
     if (search)
-      filter.$or = [
-        { title:  { $regex: search, $options: "i" } },
-        { Auteur: { $regex: search, $options: "i" } },
-      ];
+      Object.assign(filter, createSafeOrRegexFilter(["title", "Auteur"], search, { caseInsensitive: true }));
     if (approved    !== undefined) filter.isApproved    = approved    === "true";
     if (featured    !== undefined) filter.isFeatured    = featured    === "true";
     if (editorsPick !== undefined) filter.isEditorsPick = editorsPick === "true";
@@ -207,10 +205,7 @@ export const getMyCultures = async (req, res) => {
     const filter = { host: req.user._id };
     if (type) filter.type = type;
     if (search)
-      filter.$or = [
-        { title:  { $regex: search, $options: "i" } },
-        { Auteur: { $regex: search, $options: "i" } },
-      ];
+      Object.assign(filter, createSafeOrRegexFilter(["title", "Auteur"], search, { caseInsensitive: true }));
 
     const total    = await CultureAmazigh.countDocuments(filter);
     const cultures = await CultureAmazigh.find(filter)
@@ -269,10 +264,6 @@ export const createCulture = async (req, res) => {
 // ─────────────────────────────────────────
 export const createCultureByAdmin = async (req, res) => {
   try {
-    console.log("CREATE CULTURE BY ADMIN - Request body:", req.body);
-    console.log("CREATE CULTURE BY ADMIN - Files:", req.files);
-    console.log("CREATE CULTURE BY ADMIN - User:", req.user);
-
     const { title, description, type } = req.body;
 
     if (!title || !description || !type)
@@ -284,16 +275,10 @@ export const createCultureByAdmin = async (req, res) => {
     const imageFiles = req.files?.images ?? [];
     const videoFilesList = req.files?.videos ?? [];
 
-    console.log("Image files count:", imageFiles.length);
-    console.log("Video files count:", videoFilesList.length);
-
     const [images, videos] = await Promise.all([
       Promise.all(imageFiles.map(uploadImage)),
       Promise.all(videoFilesList.map(uploadVideo)),
     ]);
-
-    console.log("Uploaded images:", images);
-    console.log("Uploaded videos:", videos);
 
     const videoUrls = req.body.videoUrls
       ? Array.isArray(req.body.videoUrls) ? req.body.videoUrls : [req.body.videoUrls]
@@ -302,13 +287,9 @@ export const createCultureByAdmin = async (req, res) => {
     const doc = buildCultureDoc({ body: req.body, hostId: req.user._id, images, videos, videoUrls });
     doc.isApproved = true;
 
-    console.log("Creating document:", doc);
-
     const culture = await CultureAmazigh.create(doc);
     res.status(201).json(culture);
   } catch (error) {
-    console.error("CREATE CULTURE BY ADMIN ERROR:", error);
-    console.error("Error stack:", error.stack);
     res.status(500).json({ message: error.message });
   }
 };

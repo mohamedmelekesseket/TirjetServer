@@ -7,6 +7,8 @@ import { v4 as uuidv4 } from "uuid";
 import ProductView from "../models/ProductView.js";
 import { createNotification, getAdminUsers } from "./notification.controller.js";
 import { sendNotificationEmail } from "../utils/emailService.js";
+import { createSafeRegexFilter } from "../utils/sanitize.js";
+import { filterByWhitelist, PRODUCT_UPDATE_WHITELIST, PRODUCT_ADMIN_WHITELIST } from "../utils/whitelist.js";
 
 const isValidSalePrice = (solde, price) =>
   solde === undefined ||
@@ -93,7 +95,7 @@ export const getAllProducts = async (req, res) => {
     if (subcategoryL3) filter["subcategoryL3.slug"] = subcategoryL3;
     if (subcategoryL4) filter["subcategoryL4.slug"] = subcategoryL4;
     if (approved !== undefined) filter.isApproved   = approved === "true";
-    if (search)        filter.title                 = { $regex: search, $options: "i" };
+    if (search)        Object.assign(filter, createSafeRegexFilter("title", search, { caseInsensitive: true }));
 
     const total    = await Product.countDocuments(filter);
     const products = await Product.find(filter)
@@ -216,7 +218,7 @@ export const getMyProducts = async (req, res) => {
 
     const filter = { artisan: req.user._id };
     if (category) filter.category = category;
-    if (search)   filter.title    = { $regex: search, $options: "i" };
+    if (search)   Object.assign(filter, createSafeRegexFilter("title", search, { caseInsensitive: true }));
 
     const total    = await Product.countDocuments(filter);
     const products = await Product.find(filter)
@@ -431,32 +433,39 @@ export const updateProduct = async (req, res) => {
       return res.status(400).json({ message: "Au moins une image est requise." });
     }
 
-    // ── Core fields ─────────────────────────────────────────────────────────
-    const { title, description, price, category, stock, solde, location, material, dimensions, colors, tags } = req.body;
+    // ── Core fields (with mass assignment protection) ─────────────────────────
+    const whitelist = isAdmin ? PRODUCT_ADMIN_WHITELIST : PRODUCT_UPDATE_WHITELIST;
+    const filteredBody = filterByWhitelist(req.body, whitelist);
+    
     const updateData = {};
-
-    if (title       !== undefined) updateData.title       = title;
-    if (description !== undefined) updateData.description = description;
-    if (price       !== undefined) updateData.price       = Number(price);
-    if (category    !== undefined) updateData.category    = category;
-    if (stock       !== undefined) updateData.stock       = Number(stock);
+    
+    // Process whitelisted fields
+    if (filteredBody.title !== undefined) updateData.title = filteredBody.title;
+    if (filteredBody.description !== undefined) updateData.description = filteredBody.description;
+    if (filteredBody.price !== undefined) updateData.price = Number(filteredBody.price);
+    if (filteredBody.category !== undefined) updateData.category = filteredBody.category;
+    if (filteredBody.stock !== undefined) updateData.stock = Number(filteredBody.stock);
 
     // New fields
-    if (solde !== undefined) {
-      if (solde !== "" && solde !== null) {
-        updateData.solde = Number(solde);
+    if (filteredBody.solde !== undefined) {
+      if (filteredBody.solde !== "" && filteredBody.solde !== null) {
+        updateData.solde = Number(filteredBody.solde);
       } else {
         updateData.$unset = { ...(updateData.$unset || {}), solde: 1 };
       }
     }
-    if (location !== undefined) updateData.location = location;
-    if (material !== undefined) updateData.material = material;
-    if (dimensions !== undefined) updateData.dimensions = dimensions;
-    if (colors !== undefined) {
-      updateData.colors = typeof colors === 'string' ? colors.split(',').map(c => c.trim()) : colors;
+    if (filteredBody.location !== undefined) updateData.location = filteredBody.location;
+    if (filteredBody.material !== undefined) updateData.material = filteredBody.material;
+    if (filteredBody.dimensions !== undefined) updateData.dimensions = filteredBody.dimensions;
+    if (filteredBody.colors !== undefined) {
+      updateData.colors = typeof filteredBody.colors === 'string' 
+        ? filteredBody.colors.split(',').map(c => c.trim()) 
+        : filteredBody.colors;
     }
-    if (tags !== undefined) {
-      updateData.tags = typeof tags === 'string' ? tags.split(',').map(t => t.trim()) : tags;
+    if (filteredBody.tags !== undefined) {
+      updateData.tags = typeof filteredBody.tags === 'string' 
+        ? filteredBody.tags.split(',').map(t => t.trim()) 
+        : filteredBody.tags;
     }
 
     updateData.images = images;
@@ -466,15 +475,14 @@ export const updateProduct = async (req, res) => {
     const { "$unset": unsetFields, ...setSubFields } = subFields;
     Object.assign(updateData, setSubFields);
 
-    // ── Admin-only fields ───────────────────────────────────────────────────
+    // ── Admin-only fields (already included in PRODUCT_ADMIN_WHITELIST) ───────
     const toBool = (v) => v === "true" || v === true;
 
     if (isAdmin) {
-      const { isApproved, isSuspended, isHome, isReported } = req.body;
-      if (isApproved  !== undefined) updateData.isApproved  = toBool(isApproved);
-      if (isSuspended !== undefined) updateData.isSuspended = toBool(isSuspended);
-      if (isHome      !== undefined) updateData.isHome      = toBool(isHome);
-      if (isReported  !== undefined) updateData.isReported  = toBool(isReported);
+      if (filteredBody.isApproved  !== undefined) updateData.isApproved  = toBool(filteredBody.isApproved);
+      if (filteredBody.isSuspended !== undefined) updateData.isSuspended = toBool(filteredBody.isSuspended);
+      if (filteredBody.isHome      !== undefined) updateData.isHome      = toBool(filteredBody.isHome);
+      if (filteredBody.isReported  !== undefined) updateData.isReported  = toBool(filteredBody.isReported);
     }
 
     // ── Build Mongoose update ────────────────────────────────────────────────

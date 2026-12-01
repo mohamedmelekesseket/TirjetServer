@@ -3,6 +3,7 @@ import User from "../models/User.js";
 import ArtisanProfile from "../models/ArtisanProfile.js";
 import { protect } from "../middlewares/auth.middleware.js";
 import { requireAdmin } from "../middlewares/role.middleware.js";
+import { createSafeRegexFilter } from "../utils/sanitize.js";
 
 const router = express.Router();
 
@@ -12,7 +13,7 @@ router.get("/", protect, requireAdmin, async (req, res) => {
     const filter = {};
     if (role)   filter.role   = role;
     if (status) filter.status = status;
-    if (search) filter.name   = { $regex: search, $options: "i" };
+    if (search) Object.assign(filter, createSafeRegexFilter("name", search, { caseInsensitive: true }));
 
     const users = await User.find(filter)
       .select("-password")

@@ -1,5 +1,7 @@
 import User from "../models/User.js";
 import ArtisanProfile from "../models/ArtisanProfile.js";
+import { createSafeRegexFilter } from "../utils/sanitize.js";
+import { filterByWhitelist, USER_UPDATE_WHITELIST } from "../utils/whitelist.js";
 
 // ─────────────────────────────────────────
 // @desc    Get all users
@@ -13,7 +15,7 @@ export const getAllUsers = async (req, res) => {
     const filter = {};
     if (role)   filter.role   = role;
     if (status) filter.status = status;
-    if (search) filter.name   = { $regex: search, $options: "i" };
+    if (search) Object.assign(filter, createSafeRegexFilter("name", search, { caseInsensitive: true }));
 
     const users = await User.find(filter)
       .select("-password")
@@ -148,11 +150,11 @@ export const deleteUser = async (req, res) => {
 // ─────────────────────────────────────────
 export const updateMyProfile = async (req, res) => {
   try {
-    const { name, image } = req.body;
-
+    const filteredBody = filterByWhitelist(req.body, USER_UPDATE_WHITELIST);
+    
     const user = await User.findByIdAndUpdate(
       req.user._id,
-      { name, image },
+      filteredBody,
       { new: true, runValidators: true }
     ).select("-password");
 

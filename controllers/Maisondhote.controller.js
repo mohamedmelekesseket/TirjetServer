@@ -2,6 +2,7 @@ import MaisonDhote from "../models/MaisonsDhotes.js";
 import User from "../models/User.js";
 import cloudinary from "../config/cloudinary.js";
 import streamifier from "streamifier";
+import { createSafeRegexFilter } from "../utils/sanitize.js";
 
 // ── Upload helper (same as product controller) ────────────────────────────────
 const uploadImage = async (file) => {
@@ -71,8 +72,8 @@ export const getAllMaisons = async (req, res) => {
     if (type)          filter.type        = type; // "traditionnelle" | "moderne"
     if (governorate)   filter.governorate = governorate;
     if (region)        filter.region      = region;
-    if (tag)           filter.tag         = { $regex: tag, $options: "i" };
-    if (search)        filter.name        = { $regex: search, $options: "i" };
+    if (tag)           Object.assign(filter, createSafeRegexFilter("tag", tag, { caseInsensitive: true }));
+    if (search)        Object.assign(filter, createSafeRegexFilter("name", search, { caseInsensitive: true }));
     if (approved    !== undefined) filter.isApproved    = approved    === "true";
     if (featured    !== undefined) filter.isFeatured    = featured    === "true";
     if (editorsPick !== undefined) filter.isEditorsPick = editorsPick === "true";
@@ -130,7 +131,7 @@ export const getMyMaisons = async (req, res) => {
 
     const filter = { host: req.user._id };
     if (type)   filter.type = type;
-    if (search) filter.name = { $regex: search, $options: "i" };
+    if (search) Object.assign(filter, createSafeRegexFilter("name", search, { caseInsensitive: true }));
 
     const total   = await MaisonDhote.countDocuments(filter);
     const maisons = await MaisonDhote.find(filter)

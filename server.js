@@ -19,6 +19,9 @@ import cultureAmazighRoutes from "./routes/Cultureamazighroutes.js";
 import reservationRoutes from "./routes/reservation.route.js";
 import formationAmazighRoutes from "./routes/formationAmazigh.routes.js";
 import notificationRoutes from "./routes/notification.routes.js";
+import analyticsRoutes from "./routes/analytics.routes.js";
+import artisanAnalyticsRoutes from "./routes/artisanAnalytics.routes.js";
+import { apiLimiter } from "./middlewares/rateLimit.middleware.js";
 
 const app = express();
 
@@ -44,7 +47,33 @@ const allowedOrigins = (() => {
   return Array.from(new Set([...parts, ...defaults, ...devOrigins]));
 })();
 
-app.use(helmet({ crossOriginResourcePolicy: false }));
+// Apply global rate limiting to all API routes
+app.use("/api", apiLimiter);
+
+app.use(helmet({
+  crossOriginResourcePolicy: false,
+  hsts: isProd ? {
+    maxAge: 31536000,
+    includeSubDomains: true,
+    preload: false
+  } : false,
+  contentSecurityPolicy: false, // Will be configured separately
+  // Add security headers
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      styleSrc: ["'self'", "https://fonts.googleapis.com", "https://fonts.gstatic.com"],
+      scriptSrc: ["'self'", "https://*.vercel-analytics.com"],
+      imgSrc: ["'self'", "data:", "https://res.cloudinary.com", "https://*.cloudinary.com"],
+      frameSrc: ["'self'", "https://www.youtube.com", "https://player.vimeo.com"],
+      connectSrc: ["'self'", "https://api.cloudinary.com", "https://accounts.google.com", "https://www.facebook.com"],
+      fontSrc: ["'self'", "https://fonts.googleapis.com", "https://fonts.gstatic.com"],
+    },
+  },
+  referrerPolicy: { policy: "strict-origin-when-cross-origin" },
+  xContentTypeOptions: { nosniff: true },
+  xFrameOptions: { action: "sameorigin" },
+}));
 
 app.use(
   cors({
@@ -82,6 +111,8 @@ app.use("/api/culture-amazigh", cultureAmazighRoutes);
 app.use("/api/reservations", reservationRoutes);
 app.use("/api/formation-amazigh", formationAmazighRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/analytics", analyticsRoutes);
+app.use("/api/artisan-analytics", artisanAnalyticsRoutes);
 
 // 404 for unknown routes
 app.use((req, res) => {
