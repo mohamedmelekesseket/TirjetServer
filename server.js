@@ -21,12 +21,14 @@ import formationAmazighRoutes from "./routes/formationAmazigh.routes.js";
 import notificationRoutes from "./routes/notification.routes.js";
 import analyticsRoutes from "./routes/analytics.routes.js";
 import artisanAnalyticsRoutes from "./routes/artisanAnalytics.routes.js";
+import cspRoutes from "./routes/csp.routes.js";
 import { apiLimiter } from "./middlewares/rateLimit.middleware.js";
 
 const app = express();
 
 // Running behind nginx: trust the first proxy so req.ip / req.protocol are correct
-app.set("trust proxy", 1);
+// Configurable via TRUST_PROXY_HOPS env var (default: 1)
+app.set("trust proxy", parseInt(process.env.TRUST_PROXY_HOPS) || 1);
 
 const isProd = process.env.NODE_ENV === "production";
 
@@ -47,9 +49,6 @@ const allowedOrigins = (() => {
   return Array.from(new Set([...parts, ...defaults, ...devOrigins]));
 })();
 
-// Apply global rate limiting to all API routes
-app.use("/api", apiLimiter);
-
 app.use(helmet({
   crossOriginResourcePolicy: false,
   hsts: isProd ? {
@@ -57,21 +56,9 @@ app.use(helmet({
     includeSubDomains: true,
     preload: false
   } : false,
-  contentSecurityPolicy: false, // Will be configured separately
-  // Add security headers
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      styleSrc: ["'self'", "https://fonts.googleapis.com", "https://fonts.gstatic.com"],
-      scriptSrc: ["'self'", "https://*.vercel-analytics.com"],
-      imgSrc: ["'self'", "data:", "https://res.cloudinary.com", "https://*.cloudinary.com"],
-      frameSrc: ["'self'", "https://www.youtube.com", "https://player.vimeo.com"],
-      connectSrc: ["'self'", "https://api.cloudinary.com", "https://accounts.google.com", "https://www.facebook.com"],
-      fontSrc: ["'self'", "https://fonts.googleapis.com", "https://fonts.gstatic.com"],
-    },
-  },
+  contentSecurityPolicy: false, // CSP is handled by Next.js client
   referrerPolicy: { policy: "strict-origin-when-cross-origin" },
-  xContentTypeOptions: { nosniff: true },
+  xContentTypeOptions: true,
   xFrameOptions: { action: "sameorigin" },
 }));
 
@@ -87,6 +74,21 @@ app.use(
     allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
+
+// Debug route to check IP detection (only enabled when DEBUG_IP=true)
+// REMOVE THIS AFTER DEBUGGING
+if (process.env.DEBUG_IP === "true") {
+  app.get("/api/debug-ip", (req, res) => {
+    res.json({
+      ip: req.ip,
+      xff: req.headers["x-forwarded-for"],
+      remoteAddress: req.socket.remoteAddress,
+    });
+  });
+}
+
+// Apply global rate limiting to all API routes
+app.use("/api", apiLimiter);
 
 app.get("/", (req, res) => {
   res.send("API running...");
@@ -113,6 +115,7 @@ app.use("/api/formation-amazigh", formationAmazighRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/analytics", analyticsRoutes);
 app.use("/api/artisan-analytics", artisanAnalyticsRoutes);
+app.use("/api/csp-report", cspRoutes);
 
 // 404 for unknown routes
 app.use((req, res) => {

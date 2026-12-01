@@ -4,25 +4,29 @@ import rateLimit from 'express-rate-limit';
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 5, // 5 requests per window per IP
-  message: 'Too many authentication attempts, please try again later.',
+  message: { success: false, message: 'Too many authentication attempts, please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
+  skipSuccessfulRequests: true, // Only count failed attempts
+  skip: (req) => req.method === 'OPTIONS', // Skip OPTIONS preflight requests
 });
 
 // Rate limiter for general API endpoints
 export const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 100, // 100 requests per window per IP
-  message: 'Too many requests, please try again later.',
+  message: { success: false, message: 'Too many requests, please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => req.method === 'OPTIONS', // Skip OPTIONS preflight requests
 });
 
 // Rate limiter for sensitive operations (password reset, email sending)
 export const sensitiveLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
   max: 3, // 3 requests per window per IP
-  message: 'Too many sensitive operations, please try again later.',
+  message: { success: false, message: 'Too many sensitive operations, please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => req.method === 'OPTIONS', // Skip OPTIONS preflight requests
 });
