@@ -418,9 +418,12 @@ export const updateProduct = async (req, res) => {
 
     if (req.files?.length) {
       const newImages = await Promise.all(req.files.map((f) => uploadImage(f)));
-      images = req.body.appendImages === "true"
-        ? [...product.images, ...newImages]
-        : newImages;
+      
+      if (req.body.appendImages === "true") {
+        images = [...product.images, ...newImages];
+      } else {
+        images = newImages;
+      }
     } else if (req.body.images !== undefined) {
       const incoming = Array.isArray(req.body.images)
         ? req.body.images
