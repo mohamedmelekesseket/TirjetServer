@@ -14,11 +14,7 @@ const router = express.Router();
 console.log("[Routes] Formation Amazigh routes loaded");
 
 // Public — anyone can submit
-router.post("/", (req, res, next) => {
-  console.log("[Route] POST /api/formation-amazigh called");
-  console.log("[Route] Request body:", req.body);
-  next();
-}, submitForm);
+router.post("/", submitForm);
 
 // Admin only
 router.get("/",              protect, requireAdmin, getAllForms);

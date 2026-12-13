@@ -102,16 +102,11 @@ const createCategory = async (req, res) => {
 
 const updateCategory = async (req, res) => {
   try {
-    console.log("→ PUT body:", JSON.stringify(req.body, null, 2));  // ADD THIS
-
     const { name, description, subcategories, isActive, image, mainCategory } = req.body;
 
     const category = await Category.findById(req.params.id);
     if (!category)
       return res.status(404).json({ success: false, message: "Catégorie introuvable" });
-
-    console.log("→ Found category:", category.name);  // ADD THIS
-    console.log("→ L2 count:", category.subcategories?.length);  // ADD THIS
 
     if (name !== undefined)         category.name         = name;
     if (image !== undefined)        category.image        = image;

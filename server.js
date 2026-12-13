@@ -76,9 +76,9 @@ app.use(
   })
 );
 
-// Debug route to check IP detection (only enabled when DEBUG_IP=true)
+// Debug route to check IP detection (only enabled when DEBUG_IP=true AND not production)
 // REMOVE THIS AFTER DEBUGGING
-if (process.env.DEBUG_IP === "true") {
+if (process.env.DEBUG_IP === "true" && process.env.NODE_ENV !== "production") {
   app.get("/api/debug-ip", (req, res) => {
     res.json({
       ip: req.ip,
@@ -103,13 +103,41 @@ app.use(["/api/notifications", "/api/analytics"], pollingLimiter);
 // Apply general rate limiting to all API routes (skips notifications/analytics)
 app.use("/api", apiLimiter);
 
+// Strip MongoDB operator keys ($gt, $ne, ...) injected via query strings.
+// qs parses "?category[$ne]=x" into nested objects; removing "$"-prefixed
+// keys prevents NoSQL operator injection through filters.
+const stripMongoOperators = (value) => {
+  if (Array.isArray(value)) return value.map(stripMongoOperators);
+  if (value && typeof value === "object") {
+    const cleaned = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (k.startsWith("$")) continue;
+      cleaned[k] = stripMongoOperators(v);
+    }
+    return cleaned;
+  }
+  return value;
+};
+app.use("/api", (req, res, next) => {
+  if (req.query && typeof req.query === "object") {
+    req.query = stripMongoOperators(req.query);
+  }
+  next();
+});
+
 app.get("/", (req, res) => {
   res.send("API running...");
 });
 
+// CSP reports are mounted BEFORE the global body parsers so the route's own
+// 10KB limit applies to every CSP content type (including application/json,
+// which the global 200mb parser would otherwise consume first).
+// Note: application/csp-report is handled separately in csp.routes.js with 10KB limit
+app.use("/api/csp-report", cspRoutes);
+
 // Large limit for base64 image uploads and video files
 // (nginx needs client_max_body_size 200m as well)
-app.use(express.json({ limit: "200mb" }));
+app.use(express.json({ limit: "200mb", type: ['application/json'] }));
 app.use(express.urlencoded({ extended: true, limit: "200mb" }));
 
 app.use("/api/artisans", artisanRoutes);
@@ -128,7 +156,6 @@ app.use("/api/formation-amazigh", formationAmazighRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/analytics", analyticsRoutes);
 app.use("/api/artisan-analytics", artisanAnalyticsRoutes);
-app.use("/api/csp-report", cspRoutes);
 
 // 404 for unknown routes
 app.use((req, res) => {
@@ -158,7 +185,13 @@ const start = async () => {
   server.headersTimeout = 65_000;
   server.keepAliveTimeout = 61_000; // slightly above nginx's default keepalive (60s)
 
-  server.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));
+  // Bind address: defaults to localhost so port 5000 is not publicly exposed.
+  // nginx proxies to http://127.0.0.1:5000, so this is the intended production
+  // posture. Set HOST=0.0.0.0 only if a direct (non-nginx) client is required.
+  const HOST = process.env.HOST || "127.0.0.1";
+  server.listen(PORT, HOST, () =>
+    console.log(`🚀 Server running on ${HOST}:${PORT}`)
+  );
 };
 
 start().catch((err) => {

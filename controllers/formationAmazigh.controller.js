@@ -11,7 +11,6 @@ console.log("[Controller] Formation Amazigh controller loaded");
 // ─────────────────────────────────────────
 export const submitForm = async (req, res) => {
   console.log("[Formation Form] Form submission received");
-  console.log("[Formation Form] Body:", req.body);
   
   try {
     const {
@@ -50,7 +49,6 @@ export const submitForm = async (req, res) => {
         console.log("[Formation Form] WARNING: No admin users found in database");
       } else {
         for (const admin of admins) {
-          console.log("[Formation Form] Creating notification for admin:", admin.email);
           await createNotification({
             recipient: admin._id,
             type: "formation_form",
@@ -61,7 +59,6 @@ export const submitForm = async (req, res) => {
           });
 
           // Send email to admin
-          console.log("[Formation Form] Sending email to:", admin.email);
           await sendNotificationEmail(admin.email, "formation_form", {
             nomPrenom,
             email,

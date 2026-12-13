@@ -1,8 +1,21 @@
 import User from "../models/User.js";
 
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import { OAuth2Client } from "google-auth-library";
+
+// Constant-time comparison for shared secrets (avoids timing attacks)
+const safeKeyEqual = (a, b) => {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const ba = Buffer.from(a, "utf8");
+  const bb = Buffer.from(b, "utf8");
+  return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
+};
+
+// Reject non-string / malformed emails before they reach Mongo queries
+const isValidEmail = (email) =>
+  typeof email === "string" && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
 // Password strength validation
 const validatePassword = (password) => {
@@ -84,7 +97,7 @@ export const register = async (req, res) => {
   try {
     const { name, email, password } = req.body;
 
-    if (!name || !email || !password) {
+    if (!name || !isValidEmail(email) || !password) {
       return res.status(400).json({ message: "All fields are required" });
     }
 
@@ -135,7 +148,7 @@ export const login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    if (!isValidEmail(email) || !password) {
       return res.status(400).json({ message: "Email and password are required" });
     }
 
@@ -298,12 +311,12 @@ export const oauthLogin = async (req, res) => {
 export const linkNextAuth = async (req, res) => {
   try {
     const key = req.headers["x-internal-key"];
-    if (!process.env.INTERNAL_API_KEY || key !== process.env.INTERNAL_API_KEY) {
+    if (!process.env.INTERNAL_API_KEY || !safeKeyEqual(key, process.env.INTERNAL_API_KEY)) {
       return res.status(401).json({ message: "Unauthorized" });
     }
 
     const { name, email, image, provider } = req.body;
-    if (!email) return res.status(400).json({ message: "Email required" });
+    if (!isValidEmail(email)) return res.status(400).json({ message: "Valid email required" });
     if (!provider || !["google", "facebook"].includes(provider)) {
       return res.status(400).json({ message: "Invalid provider" });
     }
