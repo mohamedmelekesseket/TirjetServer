@@ -20,7 +20,8 @@ const cspJsonParser = express.json({
 const cspAuthMiddleware = (req, res, next) => {
   const internalKey = req.headers['x-internal-key'];
   const expectedKey = process.env.INTERNAL_API_KEY;
-  const isDev = process.env.NODE_ENV !== 'production';
+  // Fail closed: only an explicit development environment gets relaxed rules.
+  const isDev = process.env.NODE_ENV === 'development';
 
   // In production, INTERNAL_API_KEY is required
   if (!isDev && !expectedKey) {
@@ -112,18 +113,18 @@ router.post('/report', cspAuthMiddleware, cspJsonParser, cspReportLimiter, (req,
       return str.length > maxLength ? str.substring(0, maxLength) + '...' : str;
     };
     
-    // Log CSP violations for analysis (sanitized, no secrets logged)
-    console.log('🔒 CSP Violation Report:');
-    console.log('Document URI:', sanitizeUrl(report['document-uri']));
-    console.log('Violated Directive:', truncate(report['violated-directive'], 50));
-    console.log('Blocked URI:', sanitizeUrl(report['blocked-uri']));
-    console.log('Original Policy:', report['original-policy'] ? '(truncated)' : 'N/A');
-    console.log('Disposition:', truncate(report.disposition, 30));
-    console.log('Source File:', sanitizeUrl(report['source-file']));
-    console.log('Line Number:', report['line-number'] || 'N/A');
-    console.log('Column Number:', report['column-number'] || 'N/A');
-    console.log('Report Size:', reportSize, 'bytes');
-    console.log('---');
+    // Single sanitized log line — report fields are attacker-controlled,
+    // so only whitelisted, truncated values are ever written.
+    console.log('CSP report:', JSON.stringify({
+      documentUri: sanitizeUrl(report['document-uri']),
+      violatedDirective: truncate(report['violated-directive'], 50),
+      blockedUri: sanitizeUrl(report['blocked-uri']),
+      disposition: truncate(report.disposition, 30),
+      sourceFile: sanitizeUrl(report['source-file']),
+      line: report['line-number'] || null,
+      column: report['column-number'] || null,
+      bytes: reportSize,
+    }));
     
     // In production, you might want to store these in a database
     // or send them to a monitoring service like Sentry

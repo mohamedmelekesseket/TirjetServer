@@ -103,28 +103,6 @@ app.use(["/api/notifications", "/api/analytics"], pollingLimiter);
 // Apply general rate limiting to all API routes (skips notifications/analytics)
 app.use("/api", apiLimiter);
 
-// Strip MongoDB operator keys ($gt, $ne, ...) injected via query strings.
-// qs parses "?category[$ne]=x" into nested objects; removing "$"-prefixed
-// keys prevents NoSQL operator injection through filters.
-const stripMongoOperators = (value) => {
-  if (Array.isArray(value)) return value.map(stripMongoOperators);
-  if (value && typeof value === "object") {
-    const cleaned = {};
-    for (const [k, v] of Object.entries(value)) {
-      if (k.startsWith("$")) continue;
-      cleaned[k] = stripMongoOperators(v);
-    }
-    return cleaned;
-  }
-  return value;
-};
-app.use("/api", (req, res, next) => {
-  if (req.query && typeof req.query === "object") {
-    req.query = stripMongoOperators(req.query);
-  }
-  next();
-});
-
 app.get("/", (req, res) => {
   res.send("API running...");
 });
@@ -139,6 +117,35 @@ app.use("/api/csp-report", cspRoutes);
 // (nginx needs client_max_body_size 200m as well)
 app.use(express.json({ limit: "200mb", type: ['application/json'] }));
 app.use(express.urlencoded({ extended: true, limit: "200mb" }));
+
+// Strip MongoDB operator keys ($gt, $ne, ...) and dot-notation keys injected
+// via query strings or JSON bodies. Express 5 exposes req.query as a
+// getter-only property, so the sanitized object is installed with
+// Object.defineProperty instead of assignment.
+const stripUnsafeKeys = (value) => {
+  if (Array.isArray(value)) return value.map(stripUnsafeKeys);
+  if (value && typeof value === "object") {
+    const cleaned = {};
+    for (const [key, val] of Object.entries(value)) {
+      if (key.startsWith("$") || key.includes(".")) continue;
+      cleaned[key] = stripUnsafeKeys(val);
+    }
+    return cleaned;
+  }
+  return value;
+};
+app.use("/api", (req, res, next) => {
+  if (req.body && typeof req.body === "object") {
+    req.body = stripUnsafeKeys(req.body);
+  }
+  Object.defineProperty(req, "query", {
+    value: stripUnsafeKeys(req.query),
+    writable: true,
+    configurable: true,
+    enumerable: true,
+  });
+  next();
+});
 
 app.use("/api/artisans", artisanRoutes);
 app.use("/api/auth", authRoutes);
