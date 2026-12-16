@@ -228,7 +228,11 @@ export const getAllOrders = async (req, res) => {
     const total  = await Order.countDocuments(filter);
     const orders = await Order.find(filter)
       .populate("user", "name email")
-      .populate("items.product", "title images price artisan")
+      .populate({
+        path: "items.product",
+        select: "title images price artisan",
+        populate: { path: "artisan", select: "name email" },
+      })
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(Number(limit));
@@ -315,7 +319,14 @@ export const getArtisanOrderForPrint = async (req, res) => {
 
     if (!order) return res.status(404).json({ message: "Order not found" });
 
-    const printPayload = createArtisanPrintPayload(order, req.user._id);
+    const artisanProfile = await ArtisanProfile.findOne({ user: req.user._id }).populate(
+      "user",
+      "name"
+    );
+    const printPayload = createArtisanPrintPayload(order, req.user._id, {
+      name: artisanProfile?.user?.name,
+      phone: artisanProfile?.phone,
+    });
     if (printPayload.items.length === 0) {
       return res.status(404).json({ message: "Order not found" });
     }
@@ -344,7 +355,26 @@ export const getOrderById = async (req, res) => {
       return res.status(403).json({ message: "Not authorized" });
     }
 
-    res.json(order);
+    const artisanIds = [...new Set(
+      order.items
+        .map((item) => item.product?.artisan?.toString())
+        .filter(Boolean)
+    )];
+    const [profiles, users] = artisanIds.length
+      ? await Promise.all([
+          ArtisanProfile.find({ user: { $in: artisanIds } }).select("user phone").lean(),
+          User.find({ _id: { $in: artisanIds } }).select("name").lean(),
+        ])
+      : [[], []];
+    const phonesById = new Map(profiles.map((profile) => [profile.user.toString(), profile.phone]));
+    const namesById = new Map(users.map((user) => [user._id.toString(), user.name]));
+    const orderData = order.toObject();
+    orderData.artisanContacts = artisanIds.map((id) => ({
+      name: namesById.get(id),
+      phone: phonesById.get(id),
+    }));
+
+    res.json(orderData);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -410,9 +440,15 @@ export const updateOrderStatus = async (req, res) => {
       return res.status(400).json({ message: `Statut invalide : ${status}` });
     }
 
-    const productFields = req.user.role === "vendor" ? "title images artisan" : "artisan";
+    const productPopulate = req.user.role === "vendor"
+      ? { path: "items.product", select: "title images artisan" }
+      : {
+          path: "items.product",
+          select: "title images price artisan",
+          populate: { path: "artisan", select: "name email" },
+        };
     const order = await Order.findById(req.params.id)
-      .populate("items.product", productFields)
+      .populate(productPopulate)
       .populate("user", "name email");
     if (!order) return res.status(404).json({ message: "Order not found" });
 

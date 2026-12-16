@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
+import artisanRoutes from "../routes/artisan.routes.js";
 import orderRoutes from "../routes/order.routes.js";
 import {
   calculateOrderItemsSubtotal,
@@ -53,13 +54,19 @@ test("print payload includes only owned items and the artisan-specific subtotal"
     total: 106,
   };
 
-  const payload = createArtisanPrintPayload(order, "artisan-a");
+  const payload = createArtisanPrintPayload(order, "artisan-a", {
+    name: "Artisan A",
+    phone: "+216 20 123 456",
+  });
 
   assert.deepEqual(payload.items, [
     { product: { title: "Tapis" }, quantity: 2, price: 18 },
   ]);
   assert.equal(payload.total, 36);
   assert.equal(payload.shippingFee, 8);
+  assert.deepEqual(payload.artisanContacts, [
+    { name: "Artisan A", phone: "+216 20 123 456" },
+  ]);
   assert.deepEqual(payload.user, { name: "Client", email: "client@example.test" });
   assert.deepEqual(payload.shippingAddress, {
     fullName: "Client",
@@ -86,13 +93,36 @@ test("print and deletion endpoints require authentication", async () => {
   const server = await new Promise((resolve) => {
     const listeningServer = app.listen(0, "127.0.0.1", () => resolve(listeningServer));
   });
-
   try {
     const baseUrl = `http://127.0.0.1:${server.address().port}/api/orders`;
     const printResponse = await fetch(`${baseUrl}/artisan/order-1/print`);
     const deleteResponse = await fetch(`${baseUrl}/order-1`, { method: "DELETE" });
     assert.equal(printResponse.status, 401);
     assert.equal(deleteResponse.status, 401);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("artisan phone update requires authentication", async () => {
+  const app = express();
+  app.use(express.json());
+  app.use("/api/artisans", artisanRoutes);
+
+  const server = await new Promise((resolve) => {
+    const listeningServer = app.listen(0, "127.0.0.1", () => resolve(listeningServer));
+  });
+
+  try {
+    const response = await fetch(
+      `http://127.0.0.1:${server.address().port}/api/artisans/me/phone`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: "+216 20 123 456" }),
+      }
+    );
+    assert.equal(response.status, 401);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

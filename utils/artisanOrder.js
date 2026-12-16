@@ -13,7 +13,7 @@ export function calculateOrderItemsSubtotal(items) {
   return items.reduce((subtotal, item) => subtotal + item.price * item.quantity, 0);
 }
 
-export function createArtisanPrintPayload(order, artisanId) {
+export function createArtisanPrintPayload(order, artisanId, artisanContact) {
   const items = filterArtisanOrderItems(order.items, artisanId);
   const address = order.shippingAddress;
 
@@ -35,6 +35,7 @@ export function createArtisanPrintPayload(order, artisanId) {
         }
       : undefined,
     shippingFee: getOrderShippingFee(order),
+    artisanContacts: artisanContact ? [artisanContact] : [],
     items: items.map((item) => ({
       product: item.product ? { title: item.product.title } : null,
       quantity: item.quantity,

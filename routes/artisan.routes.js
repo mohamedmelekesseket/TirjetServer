@@ -3,6 +3,7 @@ import {
   getAllArtisans,
   getArtisanByUserId,
   getMyProfile,
+  updateMyPhone,
   upsertMyProfile,
   approveArtisan,
   rejectArtisan,
@@ -26,6 +27,7 @@ router.get("/", protect, requireAdmin, getAllArtisans);
 
 // Vendor — own profile
 router.get("/me", protect, requireVendor, getMyProfile);
+router.patch("/me/phone", protect, requireVendor, updateMyPhone);
 // ✅ Already correct in your router — just double-check this is what's running:
 router.put("/me", protect, requireVendor, upload.fields([
   { name: "profilePhoto", maxCount: 1 },
