@@ -32,3 +32,12 @@ export const sensitiveLimiter = rateLimit({
   legacyHeaders: false,
   skip: (req) => req.method === 'OPTIONS', // Skip OPTIONS preflight requests
 });
+
+export const contactLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: { success: false, message: "Too many contact messages. Please try again later." },
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => req.method === "OPTIONS",
+});

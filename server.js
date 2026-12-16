@@ -6,6 +6,7 @@ import helmet from "helmet";
 import { createServer } from "http";
 import connectDB from "./config/db.js";
 import artisanRoutes from "./routes/artisan.routes.js";
+import contactRoutes from "./routes/contact.routes.js";
 import authRoutes from "./routes/auth.routes.js";
 import orderRoutes from "./routes/order.routes.js";
 import productRoutes from "./routes/product.routes.js";
@@ -148,6 +149,7 @@ app.use("/api", (req, res, next) => {
 });
 
 app.use("/api/artisans", artisanRoutes);
+app.use("/api/contact", contactRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/products", productRoutes);
