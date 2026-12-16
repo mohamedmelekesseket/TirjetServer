@@ -1,0 +1,45 @@
+import { getOrderShippingFee } from "./orderPricing.js";
+
+export function filterArtisanOrderItems(items, artisanId) {
+  const currentArtisanId = artisanId.toString();
+
+  return items.filter((item) => {
+    const productArtisanId = item.product?.artisan?._id ?? item.product?.artisan;
+    return productArtisanId?.toString() === currentArtisanId;
+  });
+}
+
+export function calculateOrderItemsSubtotal(items) {
+  return items.reduce((subtotal, item) => subtotal + item.price * item.quantity, 0);
+}
+
+export function createArtisanPrintPayload(order, artisanId) {
+  const items = filterArtisanOrderItems(order.items, artisanId);
+  const address = order.shippingAddress;
+
+  return {
+    _id: order._id,
+    createdAt: order.createdAt,
+    status: order.status,
+    paymentMethod: order.paymentMethod,
+    user: order.user
+      ? { name: order.user.name, email: order.user.email }
+      : undefined,
+    shippingAddress: address
+      ? {
+          fullName: address.fullName,
+          phone: address.phone,
+          address: address.address,
+          city: address.city,
+          postalCode: address.postalCode,
+        }
+      : undefined,
+    shippingFee: getOrderShippingFee(order),
+    items: items.map((item) => ({
+      product: item.product ? { title: item.product.title } : null,
+      quantity: item.quantity,
+      price: item.price,
+    })),
+    total: calculateOrderItemsSubtotal(items),
+  };
+}

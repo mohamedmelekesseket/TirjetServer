@@ -24,6 +24,7 @@ const orderSchema = new mongoose.Schema(
     ],
 
     total: Number,
+    shippingFee: { type: Number, min: 0 },
 
     status: {
       type: String,

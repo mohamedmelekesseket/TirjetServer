@@ -6,6 +6,12 @@ import ArtisanProfile from "../models/ArtisanProfile.js";
 import User from "../models/User.js";
 import { createNotification, getAdminUsers } from "./notification.controller.js";
 import { sendNotificationEmail } from "../utils/emailService.js";
+import {
+  calculateOrderItemsSubtotal,
+  createArtisanPrintPayload,
+  filterArtisanOrderItems,
+} from "../utils/artisanOrder.js";
+import { SHIPPING_FEE } from "../utils/orderPricing.js";
 
 // ─────────────────────────────────────────
 // Revenue sync helper
@@ -120,6 +126,7 @@ export const checkoutFromCart = async (req, res) => {
       user: req.user._id,
       items: resolvedItems,
       total,
+      shippingFee: SHIPPING_FEE,
       status: "pending",
       shippingAddress,
       paymentMethod,
@@ -278,7 +285,42 @@ export const getArtisanOrders = async (req, res) => {
       .skip((page - 1) * limit)
       .limit(Number(limit));
 
-    res.json({ orders, total, page: Number(page), pages: Math.ceil(total / limit) });
+    const artisanOrders = orders.map((order) => {
+      const data = order.toObject();
+      data.items = filterArtisanOrderItems(data.items, req.user._id);
+      data.total = calculateOrderItemsSubtotal(data.items);
+      return data;
+    });
+
+    res.json({ orders: artisanOrders, total, page: Number(page), pages: Math.ceil(total / limit) });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// ─────────────────────────────────────────
+// @desc    Get one artisan-scoped order for printing
+// @route   GET /api/orders/artisan/:id/print
+// @access  Private (vendor)
+// ─────────────────────────────────────────
+export const getArtisanOrderForPrint = async (req, res) => {
+  try {
+    if (req.user.role !== "vendor") {
+      return res.status(403).json({ message: "Vendor access required" });
+    }
+
+    const order = await Order.findById(req.params.id)
+      .populate("user", "name email")
+      .populate("items.product", "title artisan");
+
+    if (!order) return res.status(404).json({ message: "Order not found" });
+
+    const printPayload = createArtisanPrintPayload(order, req.user._id);
+    if (printPayload.items.length === 0) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+
+    res.json(printPayload);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -337,6 +379,7 @@ export const createOrder = async (req, res) => {
       user: req.user._id,
       items: resolvedItems,
       total,
+      shippingFee: 0,
       status: "pending",
     });
 
@@ -367,7 +410,10 @@ export const updateOrderStatus = async (req, res) => {
       return res.status(400).json({ message: `Statut invalide : ${status}` });
     }
 
-    const order = await Order.findById(req.params.id).populate("items.product", "artisan").populate("user", "name email");
+    const productFields = req.user.role === "vendor" ? "title images artisan" : "artisan";
+    const order = await Order.findById(req.params.id)
+      .populate("items.product", productFields)
+      .populate("user", "name email");
     if (!order) return res.status(404).json({ message: "Order not found" });
 
     if (req.user.role === "vendor") {
@@ -402,6 +448,13 @@ export const updateOrderStatus = async (req, res) => {
         total: order.total,
         itemsCount: order.items.length
       });
+    }
+
+    if (req.user.role === "vendor") {
+      const data = order.toObject();
+      data.items = filterArtisanOrderItems(data.items, req.user._id);
+      data.total = calculateOrderItemsSubtotal(data.items);
+      return res.json(data);
     }
 
     res.json(order);
@@ -443,6 +496,26 @@ export const cancelOrder = async (req, res) => {
     );
 
     res.json({ message: "Order cancelled", order });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// ─────────────────────────────────────────
+// @desc    Permanently delete a cancelled order
+// @route   DELETE /api/orders/:id
+// @access  Admin
+// ─────────────────────────────────────────
+export const deleteCancelledOrder = async (req, res) => {
+  try {
+    const order = await Order.findById(req.params.id);
+    if (!order) return res.status(404).json({ message: "Order not found" });
+    if (order.status !== "cancelled") {
+      return res.status(400).json({ message: "Only cancelled orders can be deleted" });
+    }
+
+    await order.deleteOne();
+    res.json({ message: "Cancelled order deleted" });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
