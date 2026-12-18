@@ -4,6 +4,7 @@ import {
   getMyOrders,
   getArtisanOrders,
   getArtisanOrderForPrint,
+  getArtisanOrdersForPrint,
   getOrderById,
   createOrder,
   updateOrderStatus,
@@ -17,6 +18,7 @@ const router = express.Router();
 
 router.get("/mine",    protect, getMyOrders);
 router.get("/artisan", protect, getArtisanOrders);
+router.get("/artisan/print-batch", protect, getArtisanOrdersForPrint);
 router.get("/artisan/:id/print", protect, getArtisanOrderForPrint);
 router.get("/:id",     protect, getOrderById);
 router.get("/",        protect, adminOnly, getAllOrders);

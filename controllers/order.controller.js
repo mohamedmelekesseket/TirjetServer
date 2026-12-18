@@ -338,6 +338,44 @@ export const getArtisanOrderForPrint = async (req, res) => {
 };
 
 // ─────────────────────────────────────────
+// @desc    Get all artisan-scoped orders for batch printing
+// @route   GET /api/orders/artisan/print-batch
+// @access  Private (vendor)
+// ─────────────────────────────────────────
+export const getArtisanOrdersForPrint = async (req, res) => {
+  try {
+    if (req.user.role !== "vendor") {
+      return res.status(403).json({ message: "Vendor access required" });
+    }
+
+    const myProducts = await Product.find({ artisan: req.user._id }).select("_id");
+    const productIds = myProducts.map((product) => product._id);
+    if (productIds.length === 0) return res.json([]);
+
+    const [orders, artisanProfile] = await Promise.all([
+      Order.find({ "items.product": { $in: productIds } })
+        .populate("user", "name email")
+        .populate("items.product", "title artisan")
+        .sort({ createdAt: -1 }),
+      ArtisanProfile.findOne({ user: req.user._id }).populate("user", "name"),
+    ]);
+
+    const artisanContact = {
+      name: artisanProfile?.user?.name,
+      phone: artisanProfile?.phone,
+    };
+    const printOrders = orders
+      .map((order) => createArtisanPrintPayload(order, req.user._id, artisanContact))
+      .filter((order) => order.items.length > 0);
+
+    return res.json(printOrders);
+  } catch (error) {
+    console.error("[getArtisanOrdersForPrint]", error);
+    return res.status(500).json({ message: "Unable to prepare artisan orders for printing." });
+  }
+};
+
+// ─────────────────────────────────────────
 // @desc    Get a single order by ID
 // @route   GET /api/orders/:id
 // @access  Private (owner | admin)

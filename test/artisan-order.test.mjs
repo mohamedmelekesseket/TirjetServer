@@ -45,7 +45,7 @@ test("print payload includes only owned items and the artisan-specific subtotal"
       address: "Rue 1",
       city: "Tunis",
       postalCode: "1000",
-      notes: "private delivery note",
+      notes: "Leave the package with the concierge",
     },
     items: [
       { product: { title: "Tapis", artisan: "artisan-a" }, quantity: 2, price: 18 },
@@ -74,10 +74,10 @@ test("print payload includes only owned items and the artisan-specific subtotal"
     address: "Rue 1",
     city: "Tunis",
     postalCode: "1000",
+    notes: "Leave the package with the concierge",
   });
   assert.notEqual(payload.total, order.total);
   assert.equal(JSON.stringify(payload).includes("Poterie"), false);
-  assert.equal(JSON.stringify(payload).includes("private delivery note"), false);
 });
 
 test("delivery fees use the saved amount or the legacy delivery-order fallback", () => {
@@ -96,8 +96,10 @@ test("print and deletion endpoints require authentication", async () => {
   try {
     const baseUrl = `http://127.0.0.1:${server.address().port}/api/orders`;
     const printResponse = await fetch(`${baseUrl}/artisan/order-1/print`);
+    const batchPrintResponse = await fetch(`${baseUrl}/artisan/print-batch`);
     const deleteResponse = await fetch(`${baseUrl}/order-1`, { method: "DELETE" });
     assert.equal(printResponse.status, 401);
+    assert.equal(batchPrintResponse.status, 401);
     assert.equal(deleteResponse.status, 401);
   } finally {
     await new Promise((resolve) => server.close(resolve));

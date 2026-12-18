@@ -32,6 +32,7 @@ export function createArtisanPrintPayload(order, artisanId, artisanContact) {
           address: address.address,
           city: address.city,
           postalCode: address.postalCode,
+          notes: address.notes,
         }
       : undefined,
     shippingFee: getOrderShippingFee(order),
